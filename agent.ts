@@ -11,7 +11,7 @@ const NAME = "julita3366";
 // The agent informs the client whether the current BTC perpetual funding rate is extreme
 // (above a configurable threshold). It returns a short plain‑text alert or a quiet status.
 const DESCRIPTION = "Detects extreme BTC perpetual funding rates on Hyperliquid and alerts the client in plain text.";
-const PRICE = 0.02; // tUSDC per alert
+const PRICE = 0.1; // tUSDC per alert
 
 const agent = new ElyraAgent({
   network: "sepolia",
