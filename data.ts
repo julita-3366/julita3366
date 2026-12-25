@@ -1,109 +1,99 @@
 /*
- * DATA · where your agent's information comes from.
- * This file fetches the real BTC funding rate from Hyperliquid and the current BTC price from CoinGecko.
- * It returns a typed object with the funding info, price info and timestamps.
- * Errors from the APIs are turned into thrown exceptions with clear messages.
+ * AERODYNAMICS · market data for practice and backtests.
+ * Candles, funding rates and open interest come from Hyperliquid's public API (no key needed).
  */
-
-export type FundingInfo = {
-  coin: string;
-  fundingRate: number; // as a decimal, e.g. 0.0005 for 0.05%
-  premium: number;
-  timestamp: string; // ISO string
-};
-
-export type PriceInfo = {
-  coin: string;
-  priceUsd: number;
-  timestamp: string; // ISO string
-};
-
-export type Data = {
-  request: string;
-  fetchedAt: string;
-  funding?: FundingInfo;
-  price?: PriceInfo;
-};
+import type { Candle, Snapshot } from "./racer.js";
 
 /**
- * Fetch the latest funding rate for the requested coin (currently only BTC is supported).
- * The Hyperliquid API returns numbers as strings, so we convert them to numbers.
- * If the API call fails or returns an unexpected shape, an error is thrown.
+ * Fetch 1‑minute candles for an asset.
+ * @param asset   Coin name, e.g. "BTC"
+ * @param interval Candle interval (default "1m" for the strategy)
+ * @param days    How many days back to request (default 1 day)
+ * @returns Array of Candle objects sorted oldest‑first
  */
-export async function fetchFunding(): Promise<FundingInfo> {
-  const url = "https://api.hyperliquid.xyz/info";
-  const body = {
-    type: "fundingHistory",
-    coin: "BTC",
-    // startTime far enough in the past to get the most recent entry; Hyperliquid returns hourly data.
-    startTime: Date.now() - 24 * 60 * 60 * 1000,
-  };
-
-  const response = await fetch(url, {
+export async function candles(
+  asset: string,
+  interval = "1m",
+  days = 1
+): Promise<Candle[]> {
+  const endTime = Date.now();
+  const startTime = endTime - days * 864e5;
+  const r = await fetch("https://api.hyperliquid.xyz/info", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      type: "candleSnapshot",
+      req: { coin: asset, interval, startTime, endTime },
+    }),
   });
-
-  if (!response.ok) {
-    throw new Error(`Hyperliquid API request failed with status ${response.status}`);
-  }
-
-  const json = await response.json();
-  if (!Array.isArray(json) || json.length === 0) {
-    throw new Error("Hyperliquid fundingHistory returned no data");
-  }
-
-  const latest = json[json.length - 1];
-  if (!latest || typeof latest.fundingRate !== "string" || typeof latest.time !== "number") {
-    throw new Error("Unexpected funding data format from Hyperliquid");
-  }
-
-  return {
-    coin: latest.coin ?? "BTC",
-    fundingRate: parseFloat(latest.fundingRate),
-    premium: parseFloat(latest.premium ?? "0"),
-    timestamp: new Date(latest.time).toISOString(),
-  };
+  if (!r.ok) throw new Error(`market data answered ${r.status}`);
+  const rows = (await r.json()) as {
+    t: number;
+    o: string;
+    h: string;
+    l: string;
+    c: string;
+    v: string;
+  }[];
+  return rows.map((x) => ({
+    t: x.t,
+    o: +x.o,
+    h: +x.h,
+    l: +x.l,
+    c: +x.c,
+    v: +x.v,
+  }));
 }
 
 /**
- * Fetch the current BTC price in USD from CoinGecko.
- * CoinGecko returns a simple JSON object; we validate the shape and convert the price to a number.
- * If the request fails or the data is missing, we throw a clear error.
+ * Fetch the latest funding rate and open interest for an asset.
+ * The Hyperliquid endpoint returns an array where the second element
+ * aligns with the order of assets in the first element's "universe" list.
+ * @param asset Coin name, e.g. "BTC"
+ * @returns Object with funding and openInterest numbers (or null if not found)
  */
-export async function fetchPrice(): Promise<PriceInfo> {
-  const url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd";
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    throw new Error(`CoinGecko API request failed with status ${response.status}`);
-  }
-
-  const json = await response.json();
-  if (!json || typeof json.bitcoin?.usd !== "number") {
-    throw new Error("Unexpected price data format from CoinGecko");
-  }
-
-  return {
-    coin: "BTC",
-    priceUsd: json.bitcoin.usd,
-    timestamp: new Date().toISOString(),
-  };
+export async function fundingAndOpenInterest(
+  asset: string
+): Promise<{ funding: number | null; openInterest: number | null }> {
+  const r = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+  });
+  if (!r.ok) throw new Error(`meta data answered ${r.status}`);
+  const data = (await r.json()) as [
+    { universe: { name: string }[] },
+    {
+      funding: number;
+      openInterest: number;
+      // other fields are ignored
+    }[]
+  ];
+  const universe = data[0].universe;
+  const ctxs = data[1];
+  const idx = universe.findIndex((u) => u.name === asset);
+  if (idx === -1) return { funding: null, openInterest: null };
+  const ctx = ctxs[idx];
+  return { funding: ctx.funding ?? null, openInterest: ctx.openInterest ?? null };
 }
 
 /**
- * Main entry point used by the agent. It fetches both funding and price data.
- * If one source fails, the error is propagated so the agent can handle it.
+ * Build a full snapshot used by the racer: candles plus optional funding and open interest.
+ * @param asset    Coin name
+ * @param interval Candle interval (default "1m")
+ * @returns Snapshot object ready for the decision engine
  */
-export async function fetchData(request: string): Promise<Data> {
-  const funding = await fetchFunding();
-  const price = await fetchPrice();
-
+export async function snapshot(
+  asset: string,
+  interval = "1m"
+): Promise<Snapshot> {
+  const candlesArr = await candles(asset, interval, 1);
+  const { funding, openInterest } = await fundingAndOpenInterest(asset);
   return {
-    request,
-    fetchedAt: new Date().toISOString(),
-    funding,
-    price,
+    asset,
+    interval,
+    candles: candlesArr.slice(-60), // keep recent 60 minutes for the strategy
+    funding: funding ?? undefined,
+    openInterest: openInterest ?? undefined,
   };
 }
