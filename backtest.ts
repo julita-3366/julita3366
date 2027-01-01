@@ -1,7 +1,7 @@
 /*
- * 15-minute walk-forward replay using closed 5-minute candles.
+ * 4-hour walk-forward replay using closed 4-hour candles.
  * A signal is calculated at candle i close, filled at candle i+1 open,
- * and held until the next rebalance at candle i+4 open.
+ * and held until the next rebalance at candle i+2 open.
  *
  * Research approximation only: no historical funding, real Arena fills,
  * variable fees, slippage, liquidation, or exchange-enforced stops.
@@ -10,9 +10,9 @@ import { candles } from "./data.js";
 import { decide } from "./racer.js";
 
 const asset = process.argv[2] ?? "BTC";
-const all = await candles(asset, "5m", 14);
+const all = await candles(asset, "4h", 90);
 if (all.length < 100) {
-  throw new Error("Not enough 5m history for " + asset + ": " + all.length);
+  throw new Error("Not enough 4h history for " + asset + ": " + all.length);
 }
 
 const split = Math.floor(all.length * 0.7);
@@ -35,17 +35,17 @@ function recordDrawdown() {
   worstDrawdown = Math.max(worstDrawdown, (peak - equity) / peak);
 }
 
-// Each rebalance is 3 x 5-minute candles apart.
+// Each rebalance is one closed 4-hour candle apart.
 // The newly calculated target starts at the next candle open, not retroactively.
-for (let i = 60; i < testCandles.length - 4; i += 3) {
-  const history = testCandles.slice(i - 60, i + 1);
-  const decision = await decide({ asset, interval: "5m", candles: history });
+for (let i = 60; i < testCandles.length - 2; i++) {
+  const history = testCandles.slice(i - 59, i + 1);
+  const decision = await decide({ asset, interval: "4h", candles: history });
   const nextPosition = decision.action === "long" ? decision.size :
     decision.action === "short" ? -decision.size : 0;
 
   const turnover = Math.abs(nextPosition - position);
   const entryPrice = testCandles[i + 1].o;
-  const exitPrice = testCandles[i + 4].o;
+  const exitPrice = testCandles[i + 2].o;
   if (!(entryPrice > 0) || !(exitPrice > 0)) {
     throw new Error("Invalid execution price in replay.");
   }
