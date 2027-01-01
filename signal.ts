@@ -32,7 +32,7 @@ function calculateRsi(values: number[], period = 14): number {
 export function signal(snap: Snapshot, regime: Regime): Signal {
   const candles = snap.candles;
   const flat = (reason: string): Signal => ({ bias: "flat", strength: 0, reason });
-  if (candles.length < 55) return flat("Need at least 55 closed 5-minute candles.");
+  if (candles.length < 55) return flat("Need at least 55 closed 4-hour candles.");
   if (regime !== "trending") return flat("No entry in " + regime + " regime.");
 
   const closes = candles.map(c => c.c);
