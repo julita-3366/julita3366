@@ -26,7 +26,7 @@ export function parseSnapshot(text: string): Snapshot {
   }));
   return {
     asset: String(s.asset ?? "BTC"),
-    interval: String(s.interval ?? "5m"),
+    interval: String(s.interval ?? "4h"),
     candles,
     funding: s.funding,
     openInterest: s.openInterest
@@ -37,8 +37,8 @@ export async function decide(snap: Snapshot): Promise<Decision> {
   const flat = (reason: string): Decision => ({
     action: "flat", size: 0, stop: null, take: null, reason
   });
-  if (snap.interval !== "5m") return flat("Strategy requires 5-minute candles.");
-  if (snap.candles.length < 55) return flat("Not enough closed 5-minute candles.");
+  if (snap.interval !== "4h") return flat("Strategy requires 4-hour candles.");
+  if (snap.candles.length < 55) return flat("Not enough closed 4-hour candles.");
 
   const valid = snap.candles.every(c =>
     [c.t, c.o, c.h, c.l, c.c, c.v].every(Number.isFinite) &&
