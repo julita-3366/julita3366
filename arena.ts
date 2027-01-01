@@ -1,3 +1,9 @@
+/*
+ * ELYRA ARENA RACER
+ * My Agent and My Racer use separate wallets.
+ * RACER_KEY is used to sign Arena heartbeats and trading orders.
+ */
+
 import { account, signMessage } from "./elyra-sdk/eth.js";
 import { snapshot } from "./data.js";
 import { decide } from "./racer.js";
@@ -6,8 +12,7 @@ const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 const ARENA =
-  process.env.ARENA_URL ||
-  "https://elyraprotocol.com/api/arena";
+  process.env.ARENA_URL || "https://elyraprotocol.com/api/arena";
 
 const MARKETS = ["BTC", "ETH", "SOL"];
 const EVERY_MINUTES = 15;
@@ -15,9 +20,7 @@ const EVERY_MINUTES = 15;
 const racerKey = process.env.RACER_KEY;
 
 if (!racerKey) {
-  throw new Error(
-    "RACER_KEY is missing. Configure the Racer wallet secret."
-  );
+  throw new Error("RACER_KEY is missing. Configure the Racer wallet secret.");
 }
 
 const me = account(racerKey);
@@ -31,6 +34,7 @@ console.log(`Markets: ${MARKETS.join(", ")}`);
 console.log(`Strategy timeframe: 4h | Check interval: ${EVERY_MINUTES} minutes`);
 console.log("==================================");
 
+// Send heartbeat to Arena.
 async function ping(status: string) {
   const ts = Date.now();
 
@@ -72,6 +76,7 @@ async function ping(status: string) {
   }
 }
 
+// Submit a target position to Arena.
 async function send(
   market: string,
   target: number,
@@ -112,19 +117,12 @@ async function send(
 
   if (!response.ok) {
     const error = String(result.error ?? "").trim();
-
-    if (
-      error.toLowerCase().replace(/\.$/, "") ===
-      "nothing to change: the racer already holds that position"
-    ) {
+    if (error.toLowerCase().replace(/\.$/, "") ===
+        "nothing to change: the racer already holds that position") {
       console.log(`${market}: target already held on Arena.`);
       return true;
     }
-
-    console.log(
-      `${market}: order not executed - ${error || response.status}`
-    );
-
+    console.log(`${market}: order not executed - ${error || response.status}`);
     return false;
   }
 
@@ -137,6 +135,7 @@ async function send(
   return true;
 }
 
+// Main trading loop.
 await ping("started");
 
 for (;;) {
@@ -171,10 +170,7 @@ for (;;) {
       );
 
       if (held[market] === target) {
-        console.log(
-          `${market}: unchanged, no order needed.`
-        );
-
+        console.log(`${market}: unchanged, no order needed.`);
         continue;
       }
 
@@ -185,6 +181,7 @@ for (;;) {
           problem ||= `${market}: order rejected`;
         }
       } finally {
+        // Space attempts even after ambiguous network failures.
         await sleep(61_000);
       }
 
