@@ -1,47 +1,25 @@
 # Results — Julita3366
 
-## 2027-01-01 — 4h timeframe alignment and deterministic verification
+## 2027-01-02 — Volatility gate and order-response correction
 
-### Configuration
-- BTC, ETH and SOL; closed 4h candles, 120-bar live snapshot, minimum 55 bars.
-- Live market checks every 15 minutes (plus processing and order delays).
-- EMA 9/21/50, RSI 14, three-bar momentum, funding crowding and extension filters retained.
-- Trending regime only; ATR/price >= 0.009 blocks entries. Volatility scaling at 0.004 and 0.006 retained.
-- Target cap 0.12x; no mandatory 0.10x floor. Base formula 0.04 + strength * 0.08 remains, scaled by volatility.
-- Calculated stop and take levels are 1.5 ATR and 2 ATR; not verified as exchange-enforced orders.
+- Baseline: commit `7cadf40231214f3bfff8d63d4e6668614542dac8`.
+- Observed run 53150012112: user-provided logs show BTC, ETH and SOL repeatedly returning flat with "No entry in volatile regime"; Arena already held the target position.
+- Retained closed 4h candles, 60 live candles, 55 minimum, EMA9/21/50, RSI14, momentum, funding and price-extension checks.
+- Volatile and ranging labels no longer automatically block an otherwise confirmed signal. Reference ATR/price is 0.012 for continuous sizing reduction; ranging multiplier is 0.75.
+- Base target 0.20x at strength 0.70 and ATR/price <= 0.012 in trending or volatile regime, cap 1.00x, no mandatory minimum. A cap is not a promised target.
+- Calculated stop/take remain 1.5/2 ATR; they are not exchange-enforced.
+- Exact already-held acknowledgement reconciles local target; genuine API errors remain errors.
 
-### Deterministic tests (synthetic fixtures, not market performance)
+### Local deterministic checks (2027-01-02, Vietnam time)
 | Check | Result |
 |---|---|
-| Default snapshot timeframe 4h | PASS |
-| Reject 5m snapshot | PASS |
-| Reject fewer than 55 candles | PASS |
-| Reject nonfinite prices | PASS |
-| Block volatile market | PASS |
-| Long/short sizing cap and stop/take direction | PASS |
-| Permit positive sizing below 0.10x | PASS |
-| Block sizing in ranging regime | PASS |
+| Strategy fixtures (4h validation, volatile long/short, no-direction flat, funding, size, stops) | 13 passed, 0 failed |
+| Mocked order responses (success, exact unchanged with/without period, 429, 401, 500) | 6 passed, 0 failed |
+| TypeScript compilation of strategy tests and arena.ts | PASS |
 
-Node 22.16.0: 8 passed, 0 failed. TypeScript check covers test and imported strategy modules only. No wallet or orders used.
+Node v24.24.0. Strategy test command: compile with TypeScript (ES2022, NodeNext), then node --test dist/strategy.test.js. The sandbox could not run the tsx CLI because local IPC was blocked; compilation and direct Node tests succeeded. No wallet, real orders or market data used by these tests.
 
-### Historical replay protocol
-The existing backtest requests 90 days of 4h public candles, uses the last 30% as the evaluation segment with 60-bar warm-up, and executes decisions at the next open. Default assumed one-way fee is 0.01% of target turnover. It reports target changes, active periods, profitable-period percentage, return and maximum sampled drawdown. This is not a trade win rate or a guarantee of future performance. Replay uses zero exposure for flat decisions; live execution may differ. Historical funding, slippage, intrabar stops, actual Arena fills and liquidation are not modeled.
+### Historical and practice results
+Historical replay and practice laps not run for this revision. No performance, live fills, Quality Check score or Garage lap claims. The previous 2027-01-01 baseline reported 8 synthetic checks and no historical or practice results. The existing backtest does not model actual Arena fees/fills, historical funding, slippage, intrabar stops or liquidation.
 
-| Market | Historical return | Max drawdown | Practice |
-|---|---|---|---|
-| BTC | Not run | Not run | Not run |
-| ETH | Not run | Not run | Not run |
-| SOL | Not run | Not run | Not run |
-
-### Reproduction
-```sh
-npm install
-npm test
-npm run backtest -- BTC
-npm run backtest -- ETH
-npm run backtest -- SOL
-npm run practice -- BTC
-npm run practice -- ETH
-npm run practice -- SOL
-```
-Record actual output, UTC date and commit SHA after running. Local practice is not a verified Garage lap. No new historical or live results are claimed. The inherited 5m-era ATR thresholds may suppress 4h entries; suitability remains unverified. Quality Check score and live activation remain unverified.
+Reproduce strategy tests with `npm test` outside the restricted sandbox. Run actual backtest and practice separately and record numbers, date, revision and assumptions.
