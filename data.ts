@@ -1,15 +1,15 @@
 /*
- * Hyperliquid public market data. The live strategy uses closed 5-minute
+ * Hyperliquid public market data. The live strategy uses closed 4-hour
  * candles only, so it does not react to a still-forming candle.
  */
 import type { Candle, Snapshot } from "./racer.js";
 
 const INTERVAL_MS: Record<string, number> = {
-  "1m": 60_000, "3m": 180_000, "5m": 300_000,
+  "1m": 60_000, "3m": 180_000, "5m": 300_000, "4h": 14_400_000,
   "15m": 900_000, "1h": 3_600_000
 };
 
-export async function candles(asset: string, interval = "5m", days = 14): Promise<Candle[]> {
+export async function candles(asset: string, interval = "4h", days = 45): Promise<Candle[]> {
   const endTime = Date.now();
   const startTime = endTime - days * 864e5;
   const r = await fetch("https://api.hyperliquid.xyz/info", {
@@ -45,8 +45,8 @@ async function meta(asset: string): Promise<{ funding: number; openInterest: num
   return { funding: Number(data[1][idx].funding), openInterest: Number(data[1][idx].openInterest) };
 }
 
-export async function snapshot(asset: string, interval = "5m"): Promise<Snapshot> {
-  const candlesArr = (await candles(asset, interval, 14)).slice(-60);
+export async function snapshot(asset: string, interval = "4h"): Promise<Snapshot> {
+  const candlesArr = (await candles(asset, interval, 45)).slice(-60);
   const { funding, openInterest } = await meta(asset);
   return { asset, interval, candles: candlesArr, funding, openInterest };
 }
