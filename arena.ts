@@ -10,21 +10,12 @@ import { decide } from "./racer.js";
 
 const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
+
 const ARENA =
   process.env.ARENA_URL || "https://elyraprotocol.com/api/arena";
 
 const MARKETS = ["BTC", "ETH", "SOL"];
 const EVERY_MINUTES = 15;
-
-// Studio's generated workflow is a status-only session. It must not use
-// AGENT_KEY as a substitute for RACER_KEY or sign anything with the Agent wallet.
-// The dedicated Elyra Racer workflow owns the Racer wallet and Arena heartbeats.
-if (process.env.GITHUB_WORKFLOW?.toLowerCase() === "elyra racer") {
-  console.log("Elyra Studio Racer session is online (monitor-only; dedicated Racer handles trading).");
-  for (;;) {
-    await sleep(60_000);
-  }
-}
 
 const racerKey = process.env.RACER_KEY;
 
@@ -40,7 +31,7 @@ console.log("==================================");
 console.log("ELYRA ARENA RACER STARTED");
 console.log(`Racer wallet: ${me.address}`);
 console.log(`Markets: ${MARKETS.join(", ")}`);
-console.log(`Check interval: ${EVERY_MINUTES} minutes`);
+console.log(`Strategy timeframe: 4h | Check interval: ${EVERY_MINUTES} minutes`);
 console.log("==================================");
 
 // Send heartbeat to Arena.
@@ -150,7 +141,7 @@ for (;;) {
     try {
       console.log(`Checking ${market}...`);
 
-      const marketSnapshot = await snapshot(market, "5m");
+      const marketSnapshot = await snapshot(market, "4h");
       const decision = await decide(marketSnapshot);
 
       const size = Math.max(
