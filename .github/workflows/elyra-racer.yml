@@ -38,12 +38,12 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Check the key
         env:
-          AGENT_KEY: ${{ secrets.RACER_KEY || secrets.AGENT_KEY }}
+          RACER_KEY: ${{ secrets.RACER_KEY || secrets.AGENT_KEY }}
         run: |
-          if [ -z "$AGENT_KEY" ]; then echo "::error title=Missing key::Add the RACER_KEY secret (Settings > Secrets and variables > Actions), then press Launch again in the Studio."; exit 1; fi
+          if [ -z "$RACER_KEY" ]; then echo "::error title=Missing key::Add the RACER_KEY secret (Settings > Secrets and variables > Actions), then press Launch again in the Studio."; exit 1; fi
       - name: Race
         env:
-          AGENT_KEY: ${{ secrets.RACER_KEY || secrets.AGENT_KEY }}
+          RACER_KEY: ${{ secrets.RACER_KEY || secrets.AGENT_KEY }}
         run: |
           # races for 5 hours, then hands over to the next run (below)
           timeout 5h npx tsx arena.ts || [ $? -eq 124 ]
